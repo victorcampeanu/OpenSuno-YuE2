@@ -419,7 +419,7 @@ function applySlotChoices(slot){
  const current=select.value,list=(config.loras||[]).filter(cfg.fits),taken=loraSlotValue(cfg.other);
  const options=[new Option('None','')];
  for(const l of list){
-  const o=new Option(l.error?l.name+' (not a YuE2 LoRA)':l.name,l.id);
+  const o=new Option(l.error?l.name+' (unavailable)':l.name,l.id);
   o.disabled=!!l.error||(!!taken&&l.id===taken);
   if(l.trigger)o.dataset.trigger=l.trigger;
   const detail=loraDetail(l,{branch:false,trigger:false,steps:false});if(detail)o.dataset.detail=detail;
@@ -433,7 +433,8 @@ function applySlotChoices(slot){
 function loraSlotMismatch(name,slot){
  // A file that exists but belongs in the other slot (older requests, or a picker change) is named as such.
  const l=(config?.loras||[]).find(x=>x.id===name);
- if(!l||l.error)return ' (not in the loras folder)';
+ if(!l)return ' (not in the loras folder)';
+ if(l.error)return ' (unavailable)';
  return slot==='sound'?' (a style LoRA — pick it in Style LoRA)':' (a sound LoRA — pick it in Sound LoRA)';
 }
 function setLora(name,strength,slot='lora'){
@@ -469,11 +470,11 @@ function syncLora(slot){
  }
  paintSliderTicks();
  select.classList.toggle('missing',!!missing);
- select.title=missing?'This file is not in the loras folder'+(config?.render_node?.connected?' of the render node.':'.')+' Drop it there, or choose another.':(l?loraTooltip(l):cfg.idle);
+ select.title=l?loraTooltip(l):missing?'This file is not in the loras folder'+(config?.render_node?.connected?' of the render node.':'.')+' Drop it there, or choose another.':cfg.idle;
  const hint=$(cfg.hint);
  if(hint){
   hint.hidden=!chosen||missing||!l;
-  hint.textContent=chosen&&!missing&&l?loraDetail(l,{branch:false,trigger:false,steps:false}):'';
+  hint.textContent=chosen&&!missing&&l?loraDetail(l,{branch:false,trigger:slot==='sound',steps:false}):'';
  }
 }
 let lorasRefreshing=false;

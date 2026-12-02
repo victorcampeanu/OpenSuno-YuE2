@@ -237,7 +237,7 @@ class DownloadsTest(unittest.TestCase):
         self.assertEqual(decoder['settings'], {'lora_strength': 1.0})
         self.assertEqual((decoder['trigger'], decoder['steps']), ('', 3000))
         self.assertTrue(all(p.get('settings') and p['settings'].get('cot') for p in snap['lora_packages']
-                            if p['id'] != 'lora-realaudio-decoder-v9'))
+                            if p['slot'] == 'style'))
         self.assertEqual(snap['lora_packages'][0]['steps'], 5000)
         qwwl = next(p for p in snap['lora_packages'] if p['id'] == 'lora-qwwl-mehfil')
         self.assertEqual((qwwl['family'], qwwl['trigger'], qwwl['settings']['cot']),
@@ -316,13 +316,15 @@ class DownloadsTest(unittest.TestCase):
         first = manager.selected_assets(ready)[0]
         dest = manager.root / first['path']
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(b'\0' * first['size'])
+        with dest.open('wb') as f:
+            f.truncate(first['size'])
         started = []
         def fake_download(asset, model=None):
             started.append(model)
             path = manager.root / asset['path']
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b'\0' * asset['size'])
+            with path.open('wb') as f:
+                f.truncate(asset['size'])
         with patch.object(manager, 'download', side_effect=fake_download), patch('model_downloads.shutil.disk_usage', return_value=shutil._ntuple_diskusage(10**12, 0, 10**12)):
             snap = manager.start('loras')
             self.assertEqual(snap['packages'][ready]['status'], '')

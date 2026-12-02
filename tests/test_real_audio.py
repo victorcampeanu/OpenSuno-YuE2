@@ -187,6 +187,12 @@ class ContinueRecordingApiTest(unittest.TestCase):
   again=self.root/'library'/r.json()['id'];render=json.loads((again/'render-input.json').read_text())
   self.assertTrue(render['real_audio']);self.assertEqual(render['codec'],[1,2,3]);self.assertFalse((again/'continue-input.json').exists())
   self.assertFalse(json.loads((again/'request.json').read_text())['continue_recording'])
+  (again/'result.json').write_bytes((p/'result.json').read_bytes())
+  (again/'tokens.json').write_bytes((p/'tokens.json').read_bytes())
+  repeated=self.post({**json.loads((again/'request.json').read_text()),'render_source':again.name,'steps':16})
+  self.assertEqual(repeated.status_code,200,repeated.text)
+  next_render=self.s.LIB/repeated.json()['id']/'render-input.json'
+  self.assertTrue(json.loads(next_render.read_text())['real_audio'])
   plain=self.post({**self.request,'model':'bf16','render_source':self.job,'render_candidate':1,'steps':8});self.assertEqual(plain.status_code,200,plain.text)
   self.assertFalse(json.loads((self.root/'library'/plain.json()['id']/'render-input.json').read_text())['real_audio'])
 

@@ -167,6 +167,9 @@ class LayoutTest(unittest.TestCase):
     def test_comfyui_fused_tensors_are_split_back_into_projections(self):
         truth = pairs(self.rng, loras.AR_MODULES + loras.NAR_MODULES)
         tensors = comfy_tensors(truth)
+        for key, down in list(tensors.items()):
+            if key.endswith('.lora_down.weight'):
+                tensors[key.removesuffix('lora_down.weight') + 'alpha'] = np.array([down.shape[0]], np.float32)
         path = self.root / 'loras' / 'comfy pack.safetensors'; write_safetensors(path, tensors)
         info = loras.describe(path)
         self.assertEqual((info['layout'], info['branches'], info['rank'], info['fused']), ('comfyui', ['ar', 'nar'], R, True))

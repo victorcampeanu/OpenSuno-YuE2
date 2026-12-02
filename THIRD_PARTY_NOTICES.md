@@ -6,7 +6,7 @@ whole folder is covered unless a file says otherwise.
 
 | Files | Source | License |
 |---|---|---|
-| `transcriber/` | [m-a-p/SheetSage2](https://huggingface.co/m-a-p/SheetSage2), revision `eab522a8168e8b8b8c4856bf8609cd86198f01fe` | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
+| `transcriber/` | [m-a-p/SheetSage2](https://huggingface.co/m-a-p/SheetSage2), revision `eab522a8168e8b8b8c4856bf8609cd86198f01fe`, with key-aware chord spelling from [revision `b83c3d7`](https://huggingface.co/m-a-p/SheetSage2/tree/b83c3d79a6d98bcffaf8f9ed112c90aa887887bc) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
 | `mert/` | [m-a-p/MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong), revision `d8ba1c745e733b3908ce6ad16ebeb17ac7600a42` | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
 | `model/README.md`, `model/convert.py`, `model/generate.py`, `model/test_parity.py`, `model/yue2_model.py`, `model/yue2_vae.py`, `model/8bit/*.json`, `model/bf16/*.json` | [ahmadw/YuE2-3B-MLX](https://huggingface.co/ahmadw/YuE2-3B-MLX), revision `fe0a9050fd658257b486b880422d8872ee1f81e3`, a port of [m-a-p/YuE2-3B](https://huggingface.co/m-a-p/YuE2-3B) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); the SnakeBeta activation (NVIDIA) and stable-audio-tools decoder code (Stability AI) inside are MIT |
 | `app/vendor/yue2_abc.py` | [multimodal-art-projection/YuE](https://github.com/multimodal-art-projection/YuE) | Apache-2.0, see [`app/vendor/YuE-LICENSE`](app/vendor/YuE-LICENSE) |

@@ -85,10 +85,32 @@ LoRAs are small adapters that push YuE2 toward a style (how the song is written)
 is rendered).
 
 - **Models → LoRAs** lists the documented community adapters from
-  [`lora-assets.json`](../config/lora-assets.json): YuE2 instrumental (Mothersuperior v3), Old School
-  Hip-Hop, the QTSTRM / TRBDR / MLTNT / CHNSN / QWWL / DRKSF / BLGR / CNZN / GRVL artist packs (36 files from
-  [becausereasons](https://huggingface.co/becausereasons)) and the Real-audio decoder v9.
-  Downloaded files go to `loras/`.
+  [`lora-assets.json`](../config/lora-assets.json), including YuE2 instrumental (Mothersuperior v3),
+  Old School Hip-Hop, Real-audio decoder v9, and the QTSTRM, TRBDR, MLTNT, CHNSN, QWWL / DRKSF,
+  BLGR, CNZN and GRVL artist packs from [becausereasons](https://huggingface.co/becausereasons).
+  Downloads go into `loras/`.
+- **DreamPop v2** shapes both the writing and the sound. Select it under **Writes** to apply its
+  `sv_dreampop` trigger, No Plan, strength 1.0, style influence 1.0 and 32 audio steps.
+  [Atomtan Studio model card](https://huggingface.co/atomtanstudio/lora-library#dreampop-v2)
+- The 16 **ntc-ai v2 sliders** cover genres and male or female vocal phrasing. Select one
+  under **Writes**, keep your own style prompt, and adjust **Writing strength** between 0% and 100%.
+  OpenSuno uses the standard distilled LoRA files.
+  [ntc-ai model card](https://huggingface.co/ntc-ai/yue2-particle-sliders)
+- For James Petts’s **1980s Eurodisco**, **1980s Italo-Disco** and **1980s British Two-Tone Ska**,
+  choose the adapter under **Renders** at 100%. Put its trigger (`eurodisco`, `italodisco` or
+  `twotone`) first in the style prompt. [James Petts’s releases](https://huggingface.co/jamespetts)
+- **Arabic Instrumental** and **ArabMaqamRock x Instrumental** each use a pair. Choose the AR file under
+  **Writes** and the matching NAR file under **Renders**, both at 100%. For ArabMaqamRock, match the
+  blend value on both files (a0.1, a0.15 or a0.2). [Arabic Instrumental](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora)
+  · [ArabMaqamRock blends](https://huggingface.co/akbargherbal/arabmaqamrock-blend-yue2-lora)
+- Under **Writes**, the **Ruach Studio** collection offers five duduk checkpoints, four shofar
+  checkpoints and six vocal timbres. Select one checkpoint per song. The instrument cards start at
+  50% writing and 100% sound, and the vocal cards start at 45% writing and 35% sound.
+  [Ruach Studio model card](https://huggingface.co/goldhub/Ruach_Studio_LoRAs)
+- **Sydney Vocal v1** and **Dainius Vocal v2** are manual Civitai downloads. After signing in,
+  download each version’s `.32.fp16.safetensors` file and place it in `loras/`. In **Renders**,
+  choose the voice and put its trigger first in the style prompt. Sydney uses `sydney_vocal`
+  and Dainius uses `dainius_vocal`. [Sydney](https://civitai.com/models/3005358) · [Dainius](https://civitai.com/models/3015443)
 - Any other YuE2 LoRA in `.safetensors` (Hugging Face, PEFT, ComfyUI or Sound & Vision layout) can be
   dropped into `loras/` by hand. It appears in the picker the next time it opens. See
   [`loras/README.md`](../loras/README.md).

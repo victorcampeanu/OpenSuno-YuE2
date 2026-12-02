@@ -125,6 +125,7 @@ class Sampling(BaseModel):
         if self.min_tokens>self.max_tokens: raise ValueError('Minimum tokens cannot exceed maximum tokens')
         return self
 RETIRED_REQUEST_KEYS=('align_lyrics','synced_lyrics','source_start','persona_id','keep_sound','latents_id','created','embedded_applied')
+SONG_TITLE_LIMIT=100
 
 class Job(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -146,7 +147,7 @@ class Job(BaseModel):
     kind:Literal['generate','cover','transcribe','tokenize','plan']='generate'
     model:Literal['bf16','cuda-bf16','cuda-fp8']=default_model()
     candidates:int=Field(default=1,ge=1,le=8)
-    title:str=Field(default='Untitled song',max_length=100)
+    title:str=Field(default='Untitled song',max_length=SONG_TITLE_LIMIT)
     style:str=Field(default='',max_length=6000)
     lyrics:str=Field(default='',max_length=30000)
     instrumental:bool=False
@@ -954,20 +955,29 @@ def create(r:Job):
         except WorkspaceError as e: raise HTTPException(400,str(e))
         render_data=None
         if r.render_source:
-            original=readjob(folder(r.render_source))
+            source_job=folder(r.render_source)
+            original=readjob(source_job)
             candidate=next((c for c in original.get('result',{}).get('candidates',[]) if c['index']==r.render_candidate),None)
             if candidate is None: raise HTTPException(400,'Select a finished version')
-            source_dir=folder(r.render_source)/candidate['prefix']
+            source_dir=source_job/candidate['prefix']
             if not (source_dir/'tokens.json').is_file(): raise HTTPException(400,'This version has no saved music tokens')
+            real_audio=bool(original['request'].get('continue_recording'))
+            previous_render=source_job/'render-input.json'
+            if previous_render.is_file():
+                real_audio=bool(json.loads(previous_render.read_text()).get('real_audio',real_audio))
             render_data={'codec':json.loads((source_dir/'tokens.json').read_text()),'abc':candidate.get('abc') or original.get('result',{}).get('abc') or '',
-                         # Songs that extend a recording keep its approximate tokens, which render with the real-audio adapter.
-                         'real_audio':bool(original['request'].get('continue_recording'))}
+                         'real_audio':real_audio}
             if (source_dir/'render-prefix.json').is_file(): render_data['prefix']=json.loads((source_dir/'render-prefix.json').read_text())
             # The Sound LoRA only touches the decoder, so a re-render may swap it: same tokens, same seed, different sound.
             sound=(r.sound_lora or '');plain=r.render_without_lora and bool(original['request'].get('lora'))
-            suffix=' · '+str(r.steps)+' steps'+(' · '+Path(sound).stem if sound else '')+(' · without '+Path(original['request']['lora']).stem if plain else '')
+            steps_label=f' · {r.steps} steps'
+            source_title=candidate.get('title') or original['title']
+            title=source_title[:SONG_TITLE_LIMIT-len(steps_label)].rstrip()+steps_label
+            adapter_label=(' · '+Path(sound).stem if sound else '')+(' · without '+Path(original['request']['lora']).stem if plain else '')
+            if len(title)+len(adapter_label)<=SONG_TITLE_LIMIT:
+                title+=adapter_label
             if sound and not plain and sound==original['request'].get('lora'): raise HTTPException(400,'This song already uses '+repr(sound)+' as its LoRA; pick a different Sound LoRA')
-            r=Job(**{**original['request'],'kind':'generate','edit_id':'','continue_source':'','continue_seconds':None,'continue_recording':False,'origin':None,'render_source':r.render_source,'render_candidate':r.render_candidate,'render_without_lora':plain,'steps':r.steps,'seed':candidate['seed'],'random_seed':False,'candidates':1,'abc':render_data['abc'],'title':original['title']+suffix,
+            r=Job(**{**original['request'],'kind':'generate','edit_id':'','continue_source':'','continue_seconds':None,'continue_recording':False,'origin':None,'render_source':r.render_source,'render_candidate':r.render_candidate,'render_without_lora':plain,'steps':r.steps,'seed':candidate['seed'],'random_seed':False,'candidates':1,'abc':render_data['abc'],'title':title,
                      'sound_lora':sound,'sound_lora_strength':r.sound_lora_strength,**({'lora':'','lora_strength':1.0,'planner_strength':None} if plain else {})})
         r.origin=None
         continuation=None
@@ -1187,7 +1197,7 @@ def favorite(j:str,choice:Favorite):
         return {'ok':True,'favorite':value}
 
 class SongName(BaseModel):
-    title:str=Field(min_length=1,max_length=100)
+    title:str=Field(min_length=1,max_length=SONG_TITLE_LIMIT)
 
 @app.patch('/api/jobs/{j}/songs/{candidate}')
 def rename_song(j:str,candidate:int,name:SongName):

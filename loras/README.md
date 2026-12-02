@@ -14,11 +14,14 @@ Accepted layouts:
   Artist packs that keep that packing under ComfyUI `lora_down` / `lora_up` names (CNZN, MLTNT, CHNSN, QWWL)
   are read the same way.
 
-YuE2 instrumental (Mothersuperior v3), Old School Hip-Hop and the becausereasons artist packs
-(QTSTRM, TRBDR, MLTNT, CHNSN, QWWL / DRKSF, BLGR, CNZN, GRVL) can be downloaded from **Models → LoRAs**; they land in
-this folder and appear in the picker. Each documented adapter lists its trigger word and recommended Controls
-(strength, writing strength, plan, style influence, composition, weirdness, maximum duration, and voice, audio steps and repetition when specified). Choosing one
-fills those in. **Writing strength** is the planner half on its own (ComfyUI `strength_clip`); **Strength**
+Sound & Vision v9 bundles such as Industrial v1 require independent scaling of an embedded decoder
+companion. OpenSuno marks these bundles as unavailable in the picker.
+
+The built-in catalog under **Models → LoRAs** installs files here and makes them available in the picker.
+The [model guide](../docs/MODELS.md#loras) includes the genre sliders, Petts sound adapters, Arabic AR/NAR pairs and Ruach instruments and voices.
+Choosing a documented writing adapter fills in its trigger word when available and applies its recommended
+settings for strength, writing strength, plan, style influence, composition, weirdness, duration, voice,
+audio steps and repetition when specified. **Writing strength** is the planner half on its own (ComfyUI `strength_clip`); **Strength**
 is then the sound half (`strength_model`). Without a value of its own, Writing strength follows Strength. Both branches are understood: AR adapters (`self_attn`, `mlp`) change how the model writes the song,
 NAR adapters (`nar_self_attn`, `nar_mlp`, `vae2llm`, `llm2vae`) change how it renders the sound. `.pt` / `.pth`
 checkpoints are not read; convert them to safetensors first.

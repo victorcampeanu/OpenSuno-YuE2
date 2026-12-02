@@ -20,7 +20,9 @@ library so the Studio can catalogue files without torch or MLX; the engines conv
 """
 import json
 import re
+import stat
 import struct
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -80,7 +82,7 @@ def _prefer_layout(current, incoming):
 
 
 def _training_notes(metadata):
-    """Trigger word and training step from Sound & Vision sidecars, plus any short string notes."""
+    """Trigger word and training step from Sound & Vision and ComfyUI exports."""
     skip = {'format', 'ss_tag_frequency', 'source_sha256', 'training_info'}
     notes = {k: v for k, v in metadata.items() if isinstance(v, str) and len(v) <= 400 and k not in skip}
     steps = trigger = None
@@ -101,6 +103,13 @@ def _training_notes(metadata):
                 trigger = next(iter(training))
         except (TypeError, ValueError, StopIteration):
             pass
+    if not trigger:
+        word = notes.get('trigger_word', '').strip()
+        trigger = word or None
+    if steps is None:
+        raw = notes.get('source_steps', '').strip()
+        if raw.isascii() and raw.isdecimal():
+            steps = int(raw)
     return notes, steps, trigger
 
 
@@ -178,7 +187,13 @@ def read_header(path):
         if n > 100_000_000:
             raise ValueError('Not a safetensors file')
         header = json.loads(f.read(n).decode('utf-8'))
+    if not isinstance(header, dict):
+        raise ValueError('Invalid safetensors header')
     metadata = header.pop('__metadata__', None) or {}
+    if not isinstance(metadata, dict):
+        raise ValueError('Invalid safetensors metadata')
+    if metadata.get('format') == 'sound-vision-yue2-v9-bundle-v1':
+        raise ValueError('This Sound & Vision bundle needs a loader for its embedded v9 decoder companion.')
     return header, metadata, 8 + n
 
 
@@ -220,7 +235,8 @@ def describe(path, header=None, metadata=None):
         m = KEY.search(key)
         if m:
             layer, module, proj, part = m.groups()
-            layout = _prefer_layout(layout, _layout_of(key, proj, part, metadata))
+            if part != 'alpha':
+                layout = _prefer_layout(layout, _layout_of(key, proj, part, metadata))
             module = _native_module(key, module)
             pairs.setdefault((int(layer), module, proj), {})[part] = tuple(info['shape'])
             continue
@@ -276,6 +292,16 @@ def overlay(info, item):
     return info
 
 
+@lru_cache(maxsize=256)
+def _catalog_entry(path, inode, modified_ns, changed_ns, size):
+    """Cache only the header description. A replaced or edited file gets a new key."""
+    try:
+        return describe(path)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        return {'id': path.name, 'name': path.stem.replace('_', ' '), 'error': str(exc),
+                'size_mb': round(size / 1024 / 1024, 1)}
+
+
 def catalog(root, assets=None):
     """Every ``.safetensors`` in ``loras/``; files that are not YuE2 LoRAs are listed with an ``error``.
 
@@ -288,14 +314,18 @@ def catalog(root, assets=None):
         return out
     notes = notes_from_assets(assets)
     for path in sorted(directory.iterdir(), key=lambda p: p.name.lower()):
-        if path.suffix.lower() != '.safetensors' or not path.is_file() or not valid_name(path.name):
+        if not valid_name(path.name):
             continue
         try:
-            info = overlay(describe(path), notes.get(path.name))
-        except (ValueError, KeyError, json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
-            info = overlay({'id': path.name, 'name': path.stem.replace('_', ' '), 'error': str(e),
-                            'size_mb': round(path.stat().st_size / 1024 / 1024, 1)}, notes.get(path.name))
-        out.append(info)
+            entry = path.stat()
+            if not stat.S_ISREG(entry.st_mode):
+                continue
+            info = _catalog_entry(path, entry.st_ino, entry.st_mtime_ns, entry.st_ctime_ns, entry.st_size)
+        except FileNotFoundError:
+            continue  # The file was removed during this scan.
+        except OSError as exc:
+            info = {'id': path.name, 'name': path.stem, 'error': str(exc)}
+        out.append(overlay(dict(info), notes.get(path.name)))
     if notes:
         rank = {Path(item['path']).name: i for i, item in enumerate(assets or []) if item.get('path')}
         out.sort(key=lambda item: (0, rank[item['id']]) if item['id'] in rank else (1, item['name'].lower()))
@@ -362,8 +392,9 @@ def deltas(tensors, dims=None):
             named = 'lora_A' in parts or 'lora_B' in parts
             native = _native_fused(down, up, _fused_outs(proj, dims)[1], named)
             split = _unfuse_native(proj, down, up, dims) if native else _unfuse(proj, down, up, dims)
+            # Alpha scales the stored fused matrix, including when its rank is split across projections.
+            scale = alpha / down.shape[0] if alpha is not None else 1.0
             for name, (A, B) in split.items():
-                scale = alpha / A.shape[0] if alpha is not None else 1.0
                 result[(layer, module, name)] = (A, B, scale)
         else:
             if down.ndim != 2 or up.ndim != 2 or down.shape[0] != up.shape[1]:
