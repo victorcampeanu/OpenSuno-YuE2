@@ -307,6 +307,9 @@ function applyModelChoices(){
  const current=$('model').value;
  $('model').replaceChildren(...config.models.map(m=>new Option(generationModelLabel(m),m.id)));
  $('model').value=config.models.some(m=>m.id===current)?current:config.default_model;
+ // The page opens on bf16; a machine that cannot run it (Linux without MLX) switches to its ready default.
+ const ready=id=>config.models.find(m=>m.id===id)?.ready;
+ if(!ready($('model').value)&&ready(config.default_model))$('model').value=config.default_model;
  if(!$('model').value&&config.models.length)$('model').value=config.models[0].id;
 }
 /* LoRA picker: community adapters found in the loras folder of whatever renders. The list is refreshed each time

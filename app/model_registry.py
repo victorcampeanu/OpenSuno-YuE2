@@ -9,7 +9,7 @@ MODELS = {
 
 
 def default_model():
-    return 'cuda-bf16' if sys.platform == 'win32' else 'bf16'
+    return 'bf16' if sys.platform == 'darwin' else 'cuda-bf16'
 
 
 def is_cuda(model):
