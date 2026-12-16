@@ -69,8 +69,9 @@ class ModelDownloads:
     def offered_packages(self):
         """Generation packages this machine lists, plus cover-analysis extras."""
         names = [n for n in available_models() if n in self.MODEL_PACKAGES]
-        # hardware.models hides CUDA on Linux boxes without NVIDIA; skip those weights too.
-        if sys.platform not in ('darwin', 'win32') and not shutil.which('nvidia-smi'):
+        # hardware.models hides CUDA on Linux boxes without NVIDIA or AMD; skip those weights too.
+        from hardware import detect_amd_gpu
+        if sys.platform not in ('darwin', 'win32') and not (shutil.which('nvidia-smi') or detect_amd_gpu()):
             names = [n for n in names if not is_cuda(n)]
         return tuple(names) + ('analysis', 'tokens')
 
