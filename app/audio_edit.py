@@ -5,6 +5,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from pathlib import Path
 def binary(name):
     path = shutil.which(name)
     if not path:
-        installer = r'scripts\Install OpenSuno.ps1' if os.name == 'nt' else 'scripts/Install OpenSuno.command'
+        installer = r'scripts\Install OpenSuno.ps1' if os.name == 'nt' else 'scripts/Install OpenSuno.command' if sys.platform == 'darwin' else 'scripts/Install OpenSuno.sh'
         raise ValueError(f'{name} is not installed. Run {installer}.')
     return path
 

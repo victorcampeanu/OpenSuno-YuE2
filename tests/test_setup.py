@@ -370,7 +370,7 @@ class FirstRunTest(unittest.TestCase):
         with TestClient(module.app) as client:
             self.assertEqual(client.get('/').status_code, 200)
             config = client.get('/api/config').json()
-            self.assertEqual(config['default_model'], 'cuda-bf16' if sys.platform=='win32' else 'bf16')
+            self.assertEqual(config['default_model'], 'bf16' if sys.platform=='darwin' else 'cuda-bf16')
             self.assertEqual(client.get('/api/session?token=invalid').status_code,403)
             async def page_lifetime():
                 first=await module.page_session(None,config['token'])
@@ -402,6 +402,9 @@ class FirstRunTest(unittest.TestCase):
                 self.assertEqual(warm.call_args.args[0],'bf16')
                 self.assertEqual(warm.call_args.args[1]['kind'],'plan')
             module.leases.close(page);module.leases.shutdown()
+            # The fixture has no MLX or .cuda-venv: let it render, as the Mac's MLX lets it, to reach the downloads.
+            renders = patch.object(module.hardware, 'render_environment_ready', return_value=True)
+            renders.start();self.addCleanup(renders.stop)
             self.assertEqual(client.post('/api/models/download').status_code, 403)
             headers = {'X-Studio-Token': config['token']}
             self.assertEqual(client.post('/api/jobs', headers=headers, json={'style':'Orchestral','instrumental':True}).status_code, 503)

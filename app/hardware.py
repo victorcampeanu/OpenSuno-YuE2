@@ -1,7 +1,10 @@
 """What this machine can render with: the GPU it has and which model packages are installed for it."""
+import functools
 import importlib.util
 import os
+from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -32,7 +35,38 @@ def detect_gpu():
                 return {'kind': 'cuda', 'name': name, 'memory_gb': round(int(memory) / 1024, 1), 'count': len(out)}
         except (OSError, ValueError, subprocess.TimeoutExpired):
             pass
+    amd = detect_amd_gpu()
+    if amd:
+        return amd
     return {'kind': 'none', 'name': platform.processor() or 'CPU only', 'memory_gb': None}
+
+
+@functools.cache
+def detect_amd_gpu():
+    """AMD GPUs on Linux. PyTorch's ROCm build runs the same CUDA runtime, so they report kind 'cuda'."""
+    if not sys.platform.startswith('linux'):
+        return None
+    cards = []
+    for device in sorted(Path('/sys/class/drm').glob('card[0-9]*/device')):
+        try:
+            if (device / 'vendor').read_text().strip() == '0x1002':
+                cards.append(int((device / 'mem_info_vram_total').read_text()))
+        except (OSError, ValueError):
+            pass
+    if not cards:
+        return None
+    name = 'AMD Radeon GPU'
+    rocminfo = shutil.which('rocminfo') or '/opt/rocm/bin/rocminfo'
+    try:
+        # rocminfo lists CPUs as agents too (an AMD CPU says "AMD"), so keep the GPU agents' names only.
+        agents = re.split(r'\n\*+\s*\nAgent ', subprocess.run([rocminfo], capture_output=True, text=True, timeout=10).stdout)
+        names = [m.group(1) for agent in agents if re.search(r'Device Type:\s*GPU', agent)
+                 for m in [re.search(r'Marketing Name:\s*(.*\S)', agent)] if m]
+        name = names[0] if names else name
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    memory = max(cards)
+    return {'kind': 'cuda', 'vendor': 'amd', 'name': name, 'memory_gb': round(memory / 1024**3, 1), 'count': len(cards)}
 
 
 def cuda_environment_ready(root):
@@ -65,7 +99,7 @@ def model_ready(root, downloads, name):
 
 
 def models(root, downloads, gpu=None):
-    """The generation choices this machine offers, with readiness. Linux boxes without NVIDIA hide the CUDA runtime."""
+    """The generation choices this machine offers, with readiness. Linux boxes without an NVIDIA or AMD GPU hide the CUDA runtime."""
     gpu = gpu or detect_gpu()
     offered = available_models()
     if sys.platform not in ('darwin', 'win32') and gpu['kind'] != 'cuda':
