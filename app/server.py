@@ -75,6 +75,9 @@ def render_settings():
     """Where songs render: empty url = this computer. The environment overrides the saved setting."""
     if 'OPENSUNO_RENDER_URL' in os.environ:
         return {'url':os.environ['OPENSUNO_RENDER_URL'].strip().rstrip('/'),'token':os.environ.get('OPENSUNO_RENDER_TOKEN','').strip(),'locked':True}
+    return saved_render_settings()
+
+def saved_render_settings():
     try: saved=json.loads(RENDER_SETTINGS.read_text())
     except (OSError,ValueError): saved={}
     return {'url':str(saved.get('url') or '').strip().rstrip('/'),'token':str(saved.get('token') or ''),'locked':False}
@@ -145,7 +148,7 @@ class Job(BaseModel):
     origin:dict|None=None
     background_analysis:bool=False
     kind:Literal['generate','cover','transcribe','tokenize','plan']='generate'
-    model:Literal['bf16','cuda-bf16','cuda-fp8']=default_model()
+    model:Literal['bf16','ftw','cuda-bf16','cuda-fp8']=default_model()
     candidates:int=Field(default=1,ge=1,le=8)
     title:str=Field(default='Untitled song',max_length=SONG_TITLE_LIMIT)
     style:str=Field(default='',max_length=6000)
@@ -198,6 +201,8 @@ class Job(BaseModel):
             if self.abc.strip() and self.cot=='off': raise ValueError('A supplied score needs Melody or Melody + chords mode')
             if self.instrumental and self.cot=='off' and self.kind!='cover': raise ValueError('Instrumental songs need a Melody or Melody + chords plan so the vocal voice can be kept silent')
         if self.kind=='plan' and self.cot=='off': raise ValueError('Select Melody only or Melody + chords to plan a score')
+        if self.model=='ftw' and (self.lora or self.sound_lora):
+            raise ValueError('YuE2 FTW 4.6B cannot use YuE2 3B LoRAs')
         for name in (self.lora,self.sound_lora):
             if not name: continue
             if not loras.valid_name(name): raise ValueError('Not a LoRA file name: '+repr(name))
@@ -213,6 +218,7 @@ class Job(BaseModel):
             if self.kind!='generate': raise ValueError('Extending a recording applies to song generation')
             if self.continue_source or self.render_source or self.edit_id: raise ValueError('Extending a recording cannot be combined with Extend, re-rendering or saved compositions')
             if not self.audio_id: raise ValueError('Upload a recording first')
+            if self.model=='ftw': raise ValueError('The recording adapter requires YuE2 3B')
             if is_cuda(self.model): raise ValueError('Extending a recording runs on the MLX models for now')
             # Recordings have no plan: the song is written score-free after the recording's tokens, so the
             # vocal voice cannot be silenced by a plan.
@@ -252,7 +258,9 @@ def remote_pending(p,name=None):
 def node_for(saved):
     """The connected node if it is the one that rendered the job; otherwise a client for the saved address."""
     if remote.configured() and remote.node.url==saved['url']: return remote.node
-    return RenderNode(saved['url'],render_settings()['token'] if render_settings()['url']==saved['url'] else '')
+    # Local generation can still play library files held on the previously paired node.
+    settings=saved_render_settings() if not remote.configured() and not HOSTED else render_settings()
+    return RenderNode(saved['url'],settings['token'] if settings['url']==saved['url'] else '')
 
 def fetch_audio(p):
     """Bring a job's audio from the node into the library (download, export, editing). Blocks while it copies."""
@@ -421,7 +429,7 @@ def set_render_node(s:RenderNodeSettings):
         return remote.describe()
 
 @app.post('/api/models/preload')
-def preload_model(model:Literal['bf16','cuda-bf16','cuda-fp8','analysis']='bf16'):
+def preload_model(model:Literal['bf16','ftw','cuda-bf16','cuda-fp8','analysis']='bf16'):
     if HOSTED: return {'status':'ready'}
     if remote.configured(): return {'status':'ready','detail':'Loaded by the render node when a song starts'}
     with lock:

@@ -115,7 +115,7 @@ class RegistryTest(unittest.TestCase):
         from model_registry import default_model,available_models
         with patch('model_registry.sys.platform','darwin'):
             self.assertEqual(default_model(),'bf16')
-            self.assertEqual(set(available_models()),{'bf16'})
+            self.assertEqual(set(available_models()),{'bf16','ftw'})
 
 class PageLeaseTest(unittest.TestCase):
     def test_last_tab_and_refresh_grace(self):

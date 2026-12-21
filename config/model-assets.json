@@ -1,5 +1,21 @@
 [
   {
+    "repo": "goldhub/YuE2-RS-FTW-4.6B",
+    "revision": "10499d2518ef77a73deee0a5e161c9993bc62ecf",
+    "file": "model.safetensors",
+    "path": "model/ftw/model.safetensors",
+    "size": 9274907648,
+    "sha256": "c996d2905b2e7971e362a615dcdd152cf5cd51e19588f6658bca6068bd2079ae"
+  },
+  {
+    "repo": "goldhub/YuE2-VAE-RS-x3",
+    "revision": "bbe142eb29d7de26b1a9a713dfa723822fdfc6c4",
+    "file": "VAE-RS/YuE2-VAE-RS-x3_v2.safetensors",
+    "path": "model/ftw/vae.safetensors",
+    "size": 803071224,
+    "sha256": "114da484c564a265a694f019d0715cde2f87da88815a054f72ce77c5250f1a0c"
+  },
+  {
     "repo": "ahmadw/YuE2-3B-MLX",
     "revision": "fe0a9050fd658257b486b880422d8872ee1f81e3",
     "file": "8bit/qwen.tiktoken",

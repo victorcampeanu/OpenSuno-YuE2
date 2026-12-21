@@ -13,7 +13,7 @@ from pathlib import Path
 
 import mlx.core as mx
 import mlx.nn as nn
-from weight_io import load_weights
+from weight_io import load_weights, rename
 
 
 class KVCache:
@@ -292,6 +292,9 @@ def load_model(path: Path, on_load=None) -> Yue2Model:
     weights_path = path / "model.safetensors"
     on_load(f'Reading music weights ({weights_path.stat().st_size / 1e9:.2f} GB)')
     weights = load_weights(weights_path)
+    # Native Hugging Face checkpoints use Sequential indices for the time MLP.
+    if "time_embedder.mlp.0.weight" in weights:
+        weights = {rename(k): v for k, v in weights.items()}
     on_load('Attaching music weights')
     q = cfg.get("quantization")
     if q:

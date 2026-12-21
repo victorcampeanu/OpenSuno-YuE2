@@ -36,8 +36,8 @@ async function prepareModels(retry=false){
  if(!config||config.hosted||preloadBusy||active)return;
  preloadBusy=true;
  try{
-  const targets=config.default_model==='cuda-bf16'?[$('model').value]:(mode==='cover'?['analysis','bf16']:['bf16']);
-  if(config.default_model!=='cuda-bf16'&&$('model').value!=='bf16')targets.push($('model').value);
+  const targets=[$('model').value];
+  if(mode==='cover'&&config.default_model!=='cuda-bf16')targets.unshift('analysis');
   for(const model of targets){
    const ready=model==='analysis'?config.transcriber_ready:config.models.find(m=>m.id===model)?.ready;
    if(!ready||['ready','loading'].includes(config.preloads?.[model]?.status)||(!retry&&config.preloads?.[model]?.status==='failed'))continue;
@@ -130,6 +130,7 @@ function request(kind=mode==='cover'?'cover':'generate'){
   const settings=typeof StyleAISettings==='undefined'?{}:StyleAISettings.get();
   if(settings.apiKey)body.api_key=settings.apiKey;
  }
+ if(body.model==='ftw')Object.assign(body,{lora:'',sound_lora:'',planner_strength:null});
  return body;
 }
 function setupRenderSliders(){
@@ -273,6 +274,7 @@ function updateUI(){
  // Instrumental covers move the melody to the instrument; there is no singer to fit it to.
  $('vocalOctaveRow').hidden=instrumental;
  syncComposition();syncLora();
+ $('ftwLoraHint').hidden=$('model').value!=='ftw';
  showModelSetup();showPreload();
  // The panel follows the running job; a song of yours that is waiting is described underneath with its own button.
  const stopping=!!active&&runningJob?.id===active&&runningJob.status==='cancelling',queued=!!selected&&queuePosition(selected)>0;
@@ -293,7 +295,7 @@ function queuePosition(id){const i=(config?.queue||[]).indexOf(id);return i<0?0:
 function ordinal(n){return n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10===3&&n%100!==13?'rd':'th')}
 function generationModelLabel(model){
  const id=model?.id||model;
- return {bf16:'YuE2 BF16','8bit':'YuE2 8-bit','cuda-bf16':'YuE2 CUDA BF16','cuda-fp8':'YuE2 CUDA FP8'}[id]||model?.label||id||'YuE2';
+ return {bf16:'YuE2 3B',ftw:'YuE2 FTW 4.6B','8bit':'YuE2 8-bit','cuda-bf16':'YuE2 CUDA BF16','cuda-fp8':'YuE2 CUDA FP8'}[id]||model?.label||id||'YuE2';
 }
 function applyHostedMode(){
  if(!config?.hosted)return;
@@ -455,6 +457,11 @@ function syncLora(slot){
  if(!slot){for(const s of Object.keys(LORA_SLOTS))syncLora(s);return}
  const cfg=LORA_SLOTS[slot],select=$(cfg.select);if(!select)return;
  const chosen=select.value,s=Number($(cfg.slider).value);
+ if($('model').value==='ftw'){
+  $(cfg.row).hidden=$(cfg.strengthRow).hidden=true;
+  if(slot==='lora')$('loraPlannerRow').hidden=true;
+  return;
+ }
  $(cfg.row).hidden=!!config?.hosted;
  $(cfg.strengthRow).hidden=!chosen;
  $(cfg.value).value=Math.round(s*100)+'%';
@@ -1254,7 +1261,7 @@ function closeSongMenu(focus=false){
 }
 function rerenderSong(j,c){
  const steps=Math.min(128,Math.max(1,Number(j.request.steps)||2));
- const sounds=(config.loras||[]).filter(LORA_SLOTS.sound.fits),hadSound=j.request.sound_lora||'',hadStrength=Number(j.request.sound_lora_strength??1)||1;
+ const sounds=j.request.model==='ftw'?[]:(config.loras||[]).filter(LORA_SLOTS.sound.fits),hadSound=j.request.sound_lora||'',hadStrength=Number(j.request.sound_lora_strength??1)||1;
  const dialog=document.createElement('dialog');dialog.className='song-dialog';
  dialog.innerHTML='<form><h2>Re-render Audio</h2><p>Reuse saved music tokens and the same seed.</p>'
   +'<div class="sampling-slider-row"><label for="rerenderStepsSlider">Audio Steps</label>'
@@ -1342,7 +1349,7 @@ function openSongMenu(anchor,j,c,downloadsOnly=false){
  const menu=document.createElement('div');menu.className='song-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','Song options');
  songMenu=menu;songMenuAnchor=anchor;anchor.setAttribute('aria-expanded','true');
  const hasTokens=!!c&&j.files.includes((c.prefix||'')+'tokens.json'),upload=isUpload(j);
- const mlx=!['cuda-bf16','cuda-fp8'].includes($('model').value);
+ const supportsRecording=$('model').value==='bf16';
  const favoriteLabel=j.favorite===c?.index?'Remove from Favorites':'Add to Favorites';
  const groups=upload?[
   [['cover','Use as Cover Source'],['continueRecording','Continue This Recording']],
@@ -1362,8 +1369,8 @@ function openSongMenu(anchor,j,c,downloadsOnly=false){
   const button=document.createElement('button');button.type='button';button.setAttribute('role','menuitem');button.textContent=label;
   if(action==='delete')button.className='danger';
   const download=['wav','mp3'].includes(action),recording=action==='continueRecording';
-  button.disabled=['rerender','extend'].includes(action)?!hasTokens:recording?(!config?.tokens_ready||config?.hosted||(action==='continueRecording'&&!mlx)):action==='favorite'?!c:action==='arrange'?(!c||j.request.origin?.kind==='speed'):action==='speed'?(!c||j.status!=='complete'||config?.hosted):download?(!c||pendingDownloads.has(j.id+':'+c.index+':'+action)):j.id===active;
-  if(button.disabled)button.title=download?'Finished audio is required, or this download is already being prepared.':['extend'].includes(action)?'This version has no saved music tokens.':action==='speed'?'Finished audio is required.':action==='arrange'&&j.request.origin?.kind==='speed'?'A speed copy has no saved composition. Edit the original song instead.':recording?(!config?.tokens_ready?'Download Cover analysis and Audio input under Models first.':'Select an MLX model (YuE2 bf16) to extend recordings.'):'Wait for this generation to finish or stop it first.';
+  button.disabled=['rerender','extend'].includes(action)?!hasTokens:recording?(!config?.tokens_ready||config?.hosted||!supportsRecording):action==='favorite'?!c:action==='arrange'?(!c||j.request.origin?.kind==='speed'):action==='speed'?(!c||j.status!=='complete'||config?.hosted):download?(!c||pendingDownloads.has(j.id+':'+c.index+':'+action)):j.id===active;
+  if(button.disabled)button.title=download?'Finished audio is required, or this download is already being prepared.':['extend'].includes(action)?'This version has no saved music tokens.':action==='speed'?'Finished audio is required.':action==='arrange'&&j.request.origin?.kind==='speed'?'A speed copy has no saved composition. Edit the original song instead.':recording?(!config?.tokens_ready?'Download Cover analysis and Audio input under Models first.':'Select YuE2 3B to extend recordings.'):'Wait for this generation to finish or stop it first.';
   button.onclick=()=>{closeSongMenu();if(action==='rerender')rerenderSong(j,c);else if(action==='speed')adjustSpeedSong(j,c);else if(action==='extend')openSongTimeline(j,c);else if(action==='cover')reuseSong(j,c);else if(action==='continueRecording')openContinueRecording(uploadRecording(j,c));else if(action==='favorite')toggleFavorite(j,c);else if(action==='arrange')openSongEditor(j,c);else if(action==='workspace')openMoveWorkspace([{job:j.id,candidate:c?.index||0}]);else if(download)downloadSong(j,c,action);else editSong(action,j,c,anchor)};
   return button;
  };
@@ -1521,11 +1528,21 @@ function studioHashView(){
 }
 window.addEventListener('popstate',()=>navigate(studioHashView(),{fromHash:true}));
 let modelPanelOpen=false;
+async function togglePlayback(audio){
+ if(!audio.paused){audio.pause();return}
+ if(audio.error)audio.load();
+ try{await audio.play()}
+ catch(e){
+  if(e.name==='AbortError')return;
+  const expired=playing?.j.remote?.kept_until*1000<Date.now();
+  notice(expired?'The render node’s storage period has ended. Use Re-render Audio to rebuild this song from its saved music tokens.':'Could not play audio: '+e.message,true);
+ }
+}
 async function playSong(j,c){
  const key=j.id+':'+c.index,audio=$('playerAudio');
- if(playing?.key===key){if(audio.paused)await audio.play().catch(e=>notice('Could not play audio: '+e.message,true));else audio.pause();return}
+ if(playing?.key===key)return togglePlayback(audio);
  playing={j,c,key};audio.src=songURL(j,c);$('playerTitle').textContent=songTitle(j,c);$('playerMeta').textContent=isUpload(j)?'Uploaded recording':c.model.toUpperCase();
- await audio.play().catch(e=>notice('Could not play audio: '+e.message,true));syncPlayer();
+ await togglePlayback(audio);syncPlayer();
 }
 function updatePlayerProgress(){
  const audio=$('playerAudio'),seek=$('playerSeek');
@@ -1651,7 +1668,7 @@ function setupLyricsEditor(){
 }
 function setupPlayer(){
  const audio=$('playerAudio');
- $('playerPlay').onclick=()=>{if(!playing)return;if(audio.paused)audio.play().catch(e=>notice(e.message,true));else audio.pause()};
+ $('playerPlay').onclick=()=>{if(playing)togglePlayback(audio)};
  for(const [id,step]of [['playerPrevious',-1],['playerNext',1]])$(id).onclick=()=>{const index=playQueue.findIndex(x=>x.key===playing?.key),next=playQueue[index+step];if(next)playSong(next.j,next.c)};
  $('playerRepeat').onclick=()=>{audio.loop=!audio.loop;$('playerRepeat').setAttribute('aria-pressed',String(audio.loop))};
  $('playerVolume').oninput=()=>{audio.volume=Number($('playerVolume').value);$('playerVolume').style.setProperty('--played',(audio.volume*100)+'%')};
@@ -1680,7 +1697,7 @@ async function init(){try{
  for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
  $('seed').oninput=()=>{$('lockSeed').checked=true};
  $('randomSeed').onclick=()=>{$('seed').value=crypto.getRandomValues(new Uint32Array(1))[0];$('lockSeed').checked=true;updateUI();saveDraft()};
- $('lockSeed').onchange=()=>{updateUI();saveDraft()};$('model').onchange=()=>{updateUI();saveDraft()};$('cot').onchange=()=>{updateUI();saveDraft()};$('voice').onchange=()=>{updateUI();saveDraft()};
+ $('lockSeed').onchange=()=>{updateUI();saveDraft()};$('model').onchange=()=>{updateUI();saveDraft();prepareModels(true)};$('cot').onchange=()=>{updateUI();saveDraft()};$('voice').onchange=()=>{updateUI();saveDraft()};
  $('instrumental').closest('label').addEventListener('click',e=>e.stopPropagation());
  $('instrumental').onchange=()=>{if($('instrumental').checked&&!$('lyrics').value.trim()){$('lyrics').value=DEFAULT_STRUCTURE;$('expandedLyrics').value=DEFAULT_STRUCTURE}updateUI();saveDraft()};
  $('hookMelody').onchange=()=>{updateUI();saveDraft()};

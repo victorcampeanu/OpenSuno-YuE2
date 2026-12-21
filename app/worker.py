@@ -210,11 +210,14 @@ else:
         # The LoRA (writing) and the Sound LoRA (decoder) are switched on for this song only; the resident model is
         # cleared of the previous song's adapters first. Covers drop the Writes adapter from the AR path after
         # arrangement so the transcribed score is not rewritten into a loop.
+        if variant=='ftw' and wanted:
+            raise ValueError('YuE2 FTW 4.6B cannot use YuE2 3B LoRAs')
+        if not wanted and not getattr(getattr(pipe,'model',None),'_adapters',None):
+            return
         import adapters
         if not wanted:
-            if getattr(pipe,'model',None) is not None and pipe.model.__dict__.get('_adapters'):
-                if pipe.model.__dict__['_adapters'].get('applied') is not None: loading('Restoring the stock model weights')
-                adapters.clear(pipe.model)
+            if pipe.model.__dict__['_adapters'].get('applied') is not None: loading('Restoring the stock model weights')
+            adapters.clear(pipe.model)
             return
         loading('Attaching the LoRA '+' and '.join(name for name,_ in wanted)
                 +(' to the decoder only' if drop_writing_ar else ''))
@@ -287,6 +290,8 @@ else:
     def real_audio_decoder(wanted):
         """Synthesis context: songs that keep a recording's approximate tokens render with the community NAR adapter."""
         if not wanted: return contextlib.nullcontext()
+        if variant=='ftw':
+            raise ValueError('The recording adapter requires YuE2 3B')
         import real_audio
         if pipe.model.__dict__.get('_real_audio') is None:
             loading('Attaching the real-audio decoder');real_audio.attach(pipe.model,ROOT);loaded()

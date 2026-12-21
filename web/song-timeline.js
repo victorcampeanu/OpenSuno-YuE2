@@ -109,7 +109,7 @@ async function submitRecordingTimeline(){
  const options={audio_id:rec.id,source_seconds:rec.sourceSeconds};
  const model=continuationModel();
  if(!model)throw new Error('No model is available. Download one under Models.');
- if(['cuda-bf16','cuda-fp8'].includes(model))throw new Error('Extending a recording runs on the MLX models for now. Select YuE2 bf16.');
+ if(model!=='bf16')throw new Error('Select YuE2 3B to extend recordings.');
  if(!$('timelineStyle').value.trim()||!$('timelineLyrics').value.trim())throw new Error('Enter a style and lyrics for the new part.');
  if(!await prepareRecordingTokens(options,dialog,status,t=>{recordingTokensTimer=t}))return;
  const atEnd=seconds>=data.seconds-0.05;
@@ -226,6 +226,7 @@ async function submitTimeline(){
    seed:Number($('timelineSeed').value)||0,random_seed:!$('timelineLockSeed').checked,candidates:Math.max(1,Math.min(8,Number($('timelineCandidates').value)||1)),
    steps:Number($('steps').value)||job.request.steps||2,cfg_scale:Number($('cfg').value),semantic_sampling:extendSampling(),abc_sampling:config.defaults.abc,
    workspace_id:saveWorkspace,continue_source:job.id,continue_candidate:index,continue_seconds:atEnd?null:Number(seconds.toFixed(3))};
+  if(model==='ftw')Object.assign(body,{lora:'',sound_lora:'',planner_strength:null});
   delete body.api_key;
   const result=await api('/api/jobs',{method:'POST',body:JSON.stringify(body)});
   accepted(result);requestArtwork({id:result.id,title:body.title,kind:'generate',request:body});

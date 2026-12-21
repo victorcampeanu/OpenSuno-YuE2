@@ -1,6 +1,6 @@
 # OpenSuno-YuE2
 
-Local music generation with a browser interface for the [YuE2](https://huggingface.co/m-a-p/YuE2-3B) model on Apple Silicon and Windows/NVIDIA:
+Local music generation with a browser interface for [YuE2 3B](https://huggingface.co/m-a-p/YuE2-3B) on Apple Silicon and Windows/NVIDIA and [YuE2 FTW 4.6B](https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B) on Apple Silicon. Features include
 lyrics and style prompts, instrumental mode, covers of uploaded recordings, song editing and
 extension, community LoRAs, a library with projects, and an optional render node on another
 machine.
@@ -97,11 +97,13 @@ Details for each are in [FEATURES.md](docs/FEATURES.md).
 
 ### Which models to download
 
-- **Generator:** **YuE2 BF16** on a Mac, **YuE2 CUDA BF16** on Windows / NVIDIA. CUDA FP8 is
-  experimental and was slower in testing.
+Model weights are downloaded separately. Open **Models** and install a generator.
+- On a Mac, choose **YuE2 3B** (7.5 GB, default) or **YuE2 FTW 4.6B** (10.1 GB, RS x3 v2 decoder).
+  Switch between installed models beside **Create / Cover**. Use 3B for LoRAs and **Continue This Recording**.
+- On Windows / NVIDIA, choose **YuE2 CUDA BF16**.
 - **Cover analysis** only if you want covers of your own recordings. Add **Audio input** on top only
   for *Continue this recording*.
-- **Real-audio decoder v9** under Models → LoRAs is the one LoRA worth having for every song: it gives
+- **Real-audio decoder v9** under Models → LoRAs works with YuE2 3B and gives
   a fuller, more produced sound.
 
 ### Recommended selection for a new song
@@ -175,7 +177,7 @@ under the menu bar icon). To build the disk image on a Mac with Xcode:
 2. `bash "scripts/Install OpenSuno.command"` installs Python 3.12 and 3.11, FFmpeg and two isolated Python
    environments (MLX for generation, PyTorch for cover analysis). It can be rerun after a failure.
 3. Open `scripts/Launch Studio.command`. The page at <http://127.0.0.1:7862> lists the model packages under
-   **Models**: **BF16** (the generator, about 7.5 GB), **Cover analysis** (SheetSage2 and MERT-v2,
+   **Models**. Download **YuE2 3B** or **YuE2 FTW 4.6B**. Optional packages include **Cover analysis** (SheetSage2 and MERT-v2,
    about 2.8 GB, for uploaded recordings) and **Audio input** (about 0.3 GB, needs Cover analysis,
    for *Continue this recording*).
 
@@ -292,14 +294,12 @@ are tracked.
   TheLocalLab): the 73 style presets and the lyrics-tag approach, adapted in `web/style-presets*.js`
   and `web/lyrics-structure.js`
 
-Upstream attribution and license notices are retained with the runtime source. YuE2 model weights
-are CC BY-NC 4.0 (non-commercial); upstream terms apply when downloaded separately.
+Upstream attribution and license notices are retained with the runtime source. YuE2 3B and the RS x3 v2 decoder use CC BY-NC 4.0. FTW 4.6B uses CC BY-NC-SA 4.0.
 
 ## License
 
 OpenSuno's own code is [MIT](LICENSE). Code adapted from SheetSage2, MERT-v2 and the YuE2 MLX port
-(`transcriber/`, `mert/`, parts of `model/`) stays CC BY-NC 4.0, and the model weights are
-CC BY-NC 4.0; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+(`transcriber/`, `mert/`, parts of `model/`) stays CC BY-NC 4.0. For model licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Development checks
 

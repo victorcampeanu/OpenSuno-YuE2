@@ -9,11 +9,16 @@ repositories used are public.
 
 | Package | Needed for | Size | Source | Lands in |
 |---|---|---|---|---|
-| **YuE2 BF16** (`bf16`) | Generating songs on a Mac (MLX / Metal) | 7.5 GB | [ahmadw/YuE2-3B-MLX](https://huggingface.co/ahmadw/YuE2-3B-MLX) | `model/bf16/`, `model/8bit/` |
+| **YuE2 3B** (`bf16`) | Generating songs on a Mac (MLX / Metal) | 7.5 GB | [ahmadw/YuE2-3B-MLX](https://huggingface.co/ahmadw/YuE2-3B-MLX) | `model/bf16/`, `model/8bit/` |
+| **YuE2 FTW 4.6B** (`ftw`) | Optional MLX generator with 38 layers and RS x3 v2 audio | 10.1 GB | [Ruach Studio FTW](https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B), [decoder](https://huggingface.co/goldhub/YuE2-VAE-RS-x3) | `model/ftw/`, shared tokenizer in `model/8bit/` |
 | **YuE2 CUDA BF16** (`cuda-bf16`) | Generating songs on Windows / NVIDIA | 7.8 GB | [m-a-p/YuE2-3B](https://huggingface.co/m-a-p/YuE2-3B), [m-a-p/YuE2-Vae](https://huggingface.co/m-a-p/YuE2-Vae) | `model/cuda/` |
 | **YuE2 CUDA FP8** (`cuda-fp8`) | Same files as CUDA BF16, FP8 token generation | shared | same | `model/cuda/` |
 | **Cover analysis** (`analysis`) | Covers and remixes of uploaded recordings | 2.8 GB | [m-a-p/SheetSage2](https://huggingface.co/m-a-p/SheetSage2), [m-a-p/MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) | `transcriber/`, `mert/` |
 | **Audio input** (`tokens`) | *Continue this recording*; needs Cover analysis | 0.3 GB | [Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4](https://huggingface.co/Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4) (v9 files) | `tokens/` |
+
+Use the dropdown beside **Create / Cover** to switch generators. YuE2 3B is the Mac default.
+Use 3B for existing LoRAs and **Continue This Recording**. The [FTW layer layout](https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B/blob/main/INTEGRATION.md) changes the adapter targets.
+A connected render node supplies its own list of models.
 
 You need one generator (BF16 on a Mac, CUDA BF16 on Windows). The other packages are optional.
 Leave about 20 GB free for weights plus the Python environments.
@@ -26,7 +31,7 @@ Leave about 20 GB free for weights plus the Python environments.
 3. Wait until the package shows as installed. Downloads run one file at a time, resume after an
    interruption or restart, and a file only replaces the old one after its SHA-256 matches.
 
-When a song is created, the generator is picked in the model selector (**YuE2 BF16** by default on a
+When a song is created, the generator is picked in the model selector (**YuE2 3B** by default on a
 Mac, **YuE2 CUDA BF16** on Windows). After the download no internet connection is needed to generate.
 
 ### With a render node
@@ -39,7 +44,7 @@ curl -X POST -H "Authorization: Bearer $OPENSUNO_NODE_TOKEN" \
   "http://NODE-ADDRESS:7863/v1/models/download?model=bf16"
 ```
 
-`model` accepts `bf16`, `cuda-bf16`, `cuda-fp8`, `analysis`, `tokens`, a LoRA id from
+`model` accepts `bf16`, `ftw`, `cuda-bf16`, `cuda-fp8`, `analysis`, `tokens`, a LoRA id from
 `config/lora-assets.json`, `loras` (every LoRA), `missing` (everything this machine can use) or `all`.
 The same values work against the Studio at `POST http://127.0.0.1:7862/api/models/download?model=`.
 
@@ -50,9 +55,18 @@ Useful for offline machines or a shared model folder. Install the Hugging Face C
 files are found by path and size, so they must end up exactly where shown.
 
 ```
-# YuE2 BF16 (Mac)
+# YuE2 3B BF16 (Mac)
 hf download ahmadw/YuE2-3B-MLX bf16/model.safetensors 8bit/vae.safetensors 8bit/qwen.tiktoken \
   --revision fe0a9050fd658257b486b880422d8872ee1f81e3 --local-dir model
+
+# YuE2 FTW 4.6B (Mac)
+hf download ahmadw/YuE2-3B-MLX 8bit/qwen.tiktoken \
+  --revision fe0a9050fd658257b486b880422d8872ee1f81e3 --local-dir model
+hf download goldhub/YuE2-RS-FTW-4.6B model.safetensors \
+  --revision 10499d2518ef77a73deee0a5e161c9993bc62ecf --local-dir model/ftw
+hf download goldhub/YuE2-VAE-RS-x3 VAE-RS/YuE2-VAE-RS-x3_v2.safetensors \
+  --revision bbe142eb29d7de26b1a9a713dfa723822fdfc6c4 --local-dir model/ftw
+mv -n model/ftw/VAE-RS/YuE2-VAE-RS-x3_v2.safetensors model/ftw/vae.safetensors
 
 # YuE2 CUDA BF16 / FP8 (Windows)
 hf download m-a-p/YuE2-3B model.safetensors qwen.tiktoken config.json generation_config.json \
@@ -76,7 +90,7 @@ hf download Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4 \
 ```
 
 On a Mac the Studio links `model/bf16/vae.safetensors` and `qwen.tiktoken` to the `model/8bit/`
-copies at startup. To check a file against the manifest: `shasum -a 256 <file>` (macOS) or
+copies at startup. FTW shares only the tokenizer. To check a file against the manifest: `shasum -a 256 <file>` (macOS) or
 `certutil -hashfile <file> SHA256` (Windows).
 
 ## LoRAs
