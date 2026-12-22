@@ -20,4 +20,5 @@ def is_cuda(model):
 def available_models():
     if sys.platform == 'win32':
         return {'cuda-bf16': MODELS['cuda-bf16']}
-    return {key:value for key,value in MODELS.items() if sys.platform != 'darwin' or not is_cuda(key)}
+    # The MLX worker only runs on a Mac; everywhere else the CUDA runtime renders.
+    return {key:value for key,value in MODELS.items() if is_cuda(key) == (sys.platform != 'darwin')}

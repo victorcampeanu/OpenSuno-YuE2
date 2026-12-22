@@ -154,6 +154,8 @@ class DownloadsTest(unittest.TestCase):
             self.assertNotIn('cuda-bf16', self.manager.offered_packages())
             self.assertTrue(any(p.startswith('model/bf16/') for p in paths))
             self.assertFalse(any(p.startswith('model/cuda/') for p in paths))
+        else:
+            self.assertFalse(any(p.startswith(('model/bf16/', 'model/ftw/', 'model/8bit/')) for p in paths), 'MLX weights are of no use here')
         snap = self.manager.snapshot()
         self.assertFalse(snap['packages']['missing']['ready'])
         self.assertEqual(snap['packages']['missing']['missing_bytes'], sum(a['size'] for a in missing))
