@@ -24,4 +24,8 @@ at pinned revisions (see [MODELS.md](docs/MODELS.md)) and are licensed by their 
 YuE2-Vae, SheetSage2, MERT-v2 and the Mothersuperior real-audio tokenizer are CC BY-NC 4.0. Each
 community LoRA in [`config/lora-assets.json`](config/lora-assets.json) is licensed as stated on its model page.
 
+Ruach Studio's optional [YuE2-RS-FTW 4.6B](https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B) is licensed under CC BY-NC-SA 4.0.
+Its [RS x3 v2 decoder](https://huggingface.co/goldhub/YuE2-VAE-RS-x3/blob/main/VAE-RS/LICENSE) is licensed under CC BY-NC 4.0.
+The MLX loader maps the original weights at runtime and uses the existing YuE2 tokenizer.
+
 OpenSuno is an independent project and is not affiliated with or endorsed by Suno, Inc.

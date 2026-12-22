@@ -27,6 +27,9 @@ tests
 launcher
 __pycache__
 *.safetensors
+*.gguf
+*.onnx
+*.npz
 *.bin
 *.pt
 *.pth

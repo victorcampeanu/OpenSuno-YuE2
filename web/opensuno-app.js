@@ -36,8 +36,8 @@ async function prepareModels(retry=false){
  if(!config||config.hosted||preloadBusy||active)return;
  preloadBusy=true;
  try{
-  const targets=config.default_model==='cuda-bf16'?[$('model').value]:(mode==='cover'?['analysis','bf16']:['bf16']);
-  if(config.default_model!=='cuda-bf16'&&$('model').value!=='bf16')targets.push($('model').value);
+  const targets=[$('model').value];
+  if(mode==='cover'&&config.default_model!=='cuda-bf16')targets.unshift('analysis');
   for(const model of targets){
    const ready=model==='analysis'?config.transcriber_ready:config.models.find(m=>m.id===model)?.ready;
    if(!ready||['ready','loading'].includes(config.preloads?.[model]?.status)||(!retry&&config.preloads?.[model]?.status==='failed'))continue;
@@ -130,13 +130,51 @@ function request(kind=mode==='cover'?'cover':'generate'){
   const settings=typeof StyleAISettings==='undefined'?{}:StyleAISettings.get();
   if(settings.apiKey)body.api_key=settings.apiKey;
  }
+ if(body.model==='ftw')Object.assign(body,{lora:'',sound_lora:'',planner_strength:null});
  return body;
+}
+const ftwDefaults={composition:65,weirdness:45,styleInfluence:65,steps:24};
+function controlDefaults(){
+ return $('model').value==='ftw'?ftwDefaults:{composition:50,weirdness:50,styleInfluence:50,steps:config.defaults.ode_steps};
+}
+function syncResetLabels(){
+ const defaults=controlDefaults();
+ for(const [name,key] of [['Composition','composition'],['Weirdness','weirdness'],['StyleInfluence','style_influence'],['Steps','steps']]){
+  const slider=name[0].toLowerCase()+name.slice(1);
+  const value=defaults[slider]+(name==='Steps'?'':'%');
+  $('reset'+name).title='Reset to '+value;
+  $('help_'+slider+'Slider').textContent=samplingDescriptions[key]+' Default: '+value+'.';
+ }
+}
+// Keep the previous model's controls when switching back during a draft.
+let controlsModel=null;
+const modelControls=new Map();
+function switchModel(){
+ if(controlsModel)modelControls.set(controlsModel,{
+  cot:$('cot').value,steps:$('steps').value,cfg:$('cfg').value,
+  composition:$('compositionSlider').value,abcCustom,
+  sampling:{...(semanticState||config.defaults.semantic)}
+ });
+ const saved=modelControls.get($('model').value),d=controlDefaults();
+ $('cot').value=saved?.cot??'full';
+ $('steps').value=saved?.steps??d.steps;
+ abcCustom=saved?.abcCustom??null;
+ $('compositionSlider').value=saved?.composition??d.composition;
+ if(saved){
+  $('cfg').value=saved.cfg;
+  const {temperature,top_p,top_k}=saved.sampling;
+  Object.assign(semanticState,{temperature,top_p,top_k});
+ }else{
+  applyWeirdness(d.weirdness);
+  applyStyleInfluence(d.styleInfluence);
+ }
+ updateUI();saveDraft();prepareModels(true);
 }
 function setupRenderSliders(){
  settingInfo(document.querySelector('label[for=stepsSlider]'),'steps','Audio Steps',2);
  $('stepsSlider').oninput=()=>{$('steps').value=$('stepsSlider').value;updateUI();saveDraft()};
  $('steps').addEventListener('input',()=>{if($('steps').value!=='')$('stepsSlider').value=$('steps').value;paintSliderTicks()});
- $('resetSteps').onclick=()=>{$('steps').value=2;updateUI();saveDraft()};
+ $('resetSteps').onclick=()=>{$('steps').value=controlDefaults().steps;updateUI();saveDraft()};
 }
 
 /* Friendly controls. Each one is a curve through the checkpoint defaults at the midpoint; a restored song whose
@@ -164,7 +202,7 @@ function setComposition(s){
  // A saved request's planner sampling: back onto the slider when it sits on the curve, otherwise kept verbatim.
  abcCustom=null;
  const c=simpleCurves,a=config.defaults.abc;
- if(!s||!c){$('compositionSlider').value=50;syncSimpleSliders();return}
+ if(!s||!c){$('compositionSlider').value=controlDefaults().composition;syncSimpleSliders();return}
  const v=Math.max(0,Math.min(100,uncurve(Number(s.temperature),c.abc_temperature)));
  const fits=s.temperature>=c.abc_temperature[0]&&s.temperature<=c.abc_temperature[2]&&Math.abs(s.top_p-curve(v,c.abc_top_p))<.011&&Math.abs(s.top_k-curve(v,c.abc_top_k))<1.5;
  if(fits)$('compositionSlider').value=Math.round(v);
@@ -234,16 +272,17 @@ function setupSimpleSliders(){
  settingInfo(document.querySelector('label[for=soundLoraStrengthSlider]'),'sound_lora_strength','Sound LoRA Strength','100%');
  const commit=()=>{updateUI();saveDraft()};
  $('compositionSlider').oninput=()=>{abcCustom=null;commit()};
- $('resetComposition').onclick=()=>{abcCustom=null;$('compositionSlider').value=50;commit()};
+ $('resetComposition').onclick=()=>{abcCustom=null;$('compositionSlider').value=controlDefaults().composition;commit()};
  $('weirdnessSlider').oninput=()=>{applyWeirdness(Number($('weirdnessSlider').value));commit()};
  $('styleInfluenceSlider').oninput=()=>{applyStyleInfluence(Number($('styleInfluenceSlider').value));commit()};
  $('repetitionSlider').oninput=()=>{applyRepetition(Number($('repetitionSlider').value));commit()};
- $('resetWeirdness').onclick=()=>{applyWeirdness(50);commit()};
- $('resetStyleInfluence').onclick=()=>{applyStyleInfluence(50);commit()};
+ $('resetWeirdness').onclick=()=>{applyWeirdness(controlDefaults().weirdness);commit()};
+ $('resetStyleInfluence').onclick=()=>{applyStyleInfluence(controlDefaults().styleInfluence);commit()};
  $('resetRepetition').onclick=()=>{applyRepetition(2);commit()};
  syncSimpleSliders();
 }
 function updateUI(){
+ if(controlsModel!==$('model').value){controlsModel=$('model').value;syncResetLabels()}
  if(typeof showCompositionDraft==='function')showCompositionDraft();
  $('stepsSlider').value=$('steps').value;
  syncSimpleSliders();
@@ -273,6 +312,7 @@ function updateUI(){
  // Instrumental covers move the melody to the instrument; there is no singer to fit it to.
  $('vocalOctaveRow').hidden=instrumental;
  syncComposition();syncLora();
+ $('ftwLoraHint').hidden=$('model').value!=='ftw';
  showModelSetup();showPreload();
  // The panel follows the running job; a song of yours that is waiting is described underneath with its own button.
  const stopping=!!active&&runningJob?.id===active&&runningJob.status==='cancelling',queued=!!selected&&queuePosition(selected)>0;
@@ -293,7 +333,7 @@ function queuePosition(id){const i=(config?.queue||[]).indexOf(id);return i<0?0:
 function ordinal(n){return n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10===3&&n%100!==13?'rd':'th')}
 function generationModelLabel(model){
  const id=model?.id||model;
- return {bf16:'YuE2 BF16','8bit':'YuE2 8-bit','cuda-bf16':'YuE2 CUDA BF16','cuda-fp8':'YuE2 CUDA FP8'}[id]||model?.label||id||'YuE2';
+ return {bf16:'YuE2 3B',ftw:'YuE2 FTW 4.6B','8bit':'YuE2 8-bit','cuda-bf16':'YuE2 CUDA BF16','cuda-fp8':'YuE2 CUDA FP8'}[id]||model?.label||id||'YuE2';
 }
 function applyHostedMode(){
  if(!config?.hosted)return;
@@ -458,6 +498,11 @@ function syncLora(slot){
  if(!slot){for(const s of Object.keys(LORA_SLOTS))syncLora(s);return}
  const cfg=LORA_SLOTS[slot],select=$(cfg.select);if(!select)return;
  const chosen=select.value,s=Number($(cfg.slider).value);
+ if($('model').value==='ftw'){
+  $(cfg.row).hidden=$(cfg.strengthRow).hidden=true;
+  if(slot==='lora')$('loraPlannerRow').hidden=true;
+  return;
+ }
  $(cfg.row).hidden=!!config?.hosted;
  $(cfg.strengthRow).hidden=!chosen;
  $(cfg.value).value=Math.round(s*100)+'%';
@@ -702,9 +747,13 @@ function saveDraft(){if(!config||restoring)return;try{localStorage.setItem('yue2
 function restore(r){
  if(typeof compositionDraft!=='undefined')compositionDraft=r.edit_id?{id:r.edit_id}:null;
  restoring=true;$('lockSeed').checked=r.random_seed===false;$('instrumental').checked=r.instrumental??(/^\s*\[Instrumental\]\s*$/i.test(r.lyrics||''));$('hookMelody').checked=!!r.hook_melody;$('model').value=config.models.some(m=>m.id===r.model)?r.model:(config.default_model||'bf16');$('candidates').value=r.candidates||1;
- for(const key of ['title','style','lyrics','seed','steps'])$(key).value=r[key]??'';
+ const defaults=controlDefaults();
+ for(const key of ['title','style','lyrics','seed'])$(key).value=r[key]??'';
+ $('steps').value=r.steps??defaults.steps;
  setSampling(r.semantic_sampling||config.defaults.semantic);
- $('cfg').value=r.cfg_scale??1.2;
+ if(!r.semantic_sampling)applyWeirdness(defaults.weirdness);
+ if(r.cfg_scale==null)applyStyleInfluence(defaults.styleInfluence);
+ else $('cfg').value=r.cfg_scale;
  $('cot').value=r.kind!=='cover'&&['full','melody','off'].includes(r.cot)?r.cot:'full';
  $('voice').value=['male','female','duet'].includes(r.voice)?r.voice:'any';
  $('preserve').value=r.melody_only===false?'full':'melody';$('sourceSeconds').value=r.source_seconds??0;
@@ -716,7 +765,14 @@ function restore(r){
  setSoundLora(r.sound_lora||'',r.sound_lora_strength);
  restoring=false;updateUI();
 }
-function restoreDefaults(){$('lockSeed').checked=false;$('model').value=config.default_model||'bf16';$('candidates').value='1';$('cot').value='full';$('voice').value='any';setSampling(config.defaults.semantic);setComposition(null);setLora('',1);setPlannerStrength(null);setSoundLora('',1);$('steps').value=config.defaults.ode_steps;$('cfg').value=1.2;updateUI();saveDraft()}
+function restoreDefaults(){
+ const d=controlDefaults();
+ $('lockSeed').checked=false;$('candidates').value='1';$('cot').value='full';$('voice').value='any';
+ setSampling(config.defaults.semantic);setComposition(null);
+ if($('model').value!=='ftw'){setLora('',1);setPlannerStrength(null);setSoundLora('',1)}
+ $('steps').value=d.steps;applyWeirdness(d.weirdness);applyStyleInfluence(d.styleInfluence);
+ updateUI();saveDraft();
+}
 let sourceAnalysis={key:'',status:'missing'},analysisBusy=false,analysisRefreshTimer=null;
 let analysisLiveJob=null,pendingAudioUpload=null,analysisRetryRequested=false;
 function openAnalysisDialog(){
@@ -1257,7 +1313,7 @@ function closeSongMenu(focus=false){
 }
 function rerenderSong(j,c){
  const steps=Math.min(128,Math.max(1,Number(j.request.steps)||2));
- const sounds=(config.loras||[]).filter(LORA_SLOTS.sound.fits),hadSound=j.request.sound_lora||'',hadStrength=Number(j.request.sound_lora_strength??1)||1;
+ const sounds=j.request.model==='ftw'?[]:(config.loras||[]).filter(LORA_SLOTS.sound.fits),hadSound=j.request.sound_lora||'',hadStrength=Number(j.request.sound_lora_strength??1)||1;
  const dialog=document.createElement('dialog');dialog.className='song-dialog';
  dialog.innerHTML='<form><h2>Re-render Audio</h2><p>Reuse saved music tokens and the same seed.</p>'
   +'<div class="sampling-slider-row"><label for="rerenderStepsSlider">Audio Steps</label>'
@@ -1345,7 +1401,7 @@ function openSongMenu(anchor,j,c,downloadsOnly=false){
  const menu=document.createElement('div');menu.className='song-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','Song options');
  songMenu=menu;songMenuAnchor=anchor;anchor.setAttribute('aria-expanded','true');
  const hasTokens=!!c&&j.files.includes((c.prefix||'')+'tokens.json'),upload=isUpload(j);
- const mlx=!['cuda-bf16','cuda-fp8'].includes($('model').value);
+ const supportsRecording=$('model').value==='bf16';
  const favoriteLabel=j.favorite===c?.index?'Remove from Favorites':'Add to Favorites';
  const groups=upload?[
   [['cover','Use as Cover Source'],['continueRecording','Continue This Recording']],
@@ -1365,8 +1421,8 @@ function openSongMenu(anchor,j,c,downloadsOnly=false){
   const button=document.createElement('button');button.type='button';button.setAttribute('role','menuitem');button.textContent=label;
   if(action==='delete')button.className='danger';
   const download=['wav','mp3'].includes(action),recording=action==='continueRecording';
-  button.disabled=['rerender','extend'].includes(action)?!hasTokens:recording?(!config?.tokens_ready||config?.hosted||(action==='continueRecording'&&!mlx)):action==='favorite'?!c:action==='arrange'?(!c||j.request.origin?.kind==='speed'):action==='speed'?(!c||j.status!=='complete'||config?.hosted):download?(!c||pendingDownloads.has(j.id+':'+c.index+':'+action)):j.id===active;
-  if(button.disabled)button.title=download?'Finished audio is required, or this download is already being prepared.':['extend'].includes(action)?'This version has no saved music tokens.':action==='speed'?'Finished audio is required.':action==='arrange'&&j.request.origin?.kind==='speed'?'A speed copy has no saved composition. Edit the original song instead.':recording?(!config?.tokens_ready?'Download Cover analysis and Audio input under Models first.':'Select an MLX model (YuE2 bf16) to extend recordings.'):'Wait for this generation to finish or stop it first.';
+  button.disabled=['rerender','extend'].includes(action)?!hasTokens:recording?(!config?.tokens_ready||config?.hosted||!supportsRecording):action==='favorite'?!c:action==='arrange'?(!c||j.request.origin?.kind==='speed'):action==='speed'?(!c||j.status!=='complete'||config?.hosted):download?(!c||pendingDownloads.has(j.id+':'+c.index+':'+action)):j.id===active;
+  if(button.disabled)button.title=download?'Finished audio is required, or this download is already being prepared.':['extend'].includes(action)?'This version has no saved music tokens.':action==='speed'?'Finished audio is required.':action==='arrange'&&j.request.origin?.kind==='speed'?'A speed copy has no saved composition. Edit the original song instead.':recording?(!config?.tokens_ready?'Download Cover analysis and Audio input under Models first.':'Select YuE2 3B to extend recordings.'):'Wait for this generation to finish or stop it first.';
   button.onclick=()=>{closeSongMenu();if(action==='rerender')rerenderSong(j,c);else if(action==='speed')adjustSpeedSong(j,c);else if(action==='extend')openSongTimeline(j,c);else if(action==='cover')reuseSong(j,c);else if(action==='continueRecording')openContinueRecording(uploadRecording(j,c));else if(action==='favorite')toggleFavorite(j,c);else if(action==='arrange')openSongEditor(j,c);else if(action==='workspace')openMoveWorkspace([{job:j.id,candidate:c?.index||0}]);else if(download)downloadSong(j,c,action);else editSong(action,j,c,anchor)};
   return button;
  };
@@ -1524,11 +1580,21 @@ function studioHashView(){
 }
 window.addEventListener('popstate',()=>navigate(studioHashView(),{fromHash:true}));
 let modelPanelOpen=false;
+async function togglePlayback(audio){
+ if(!audio.paused){audio.pause();return}
+ if(audio.error)audio.load();
+ try{await audio.play()}
+ catch(e){
+  if(e.name==='AbortError')return;
+  const expired=playing?.j.remote?.kept_until*1000<Date.now();
+  notice(expired?'The render node’s storage period has ended. Use Re-render Audio to rebuild this song from its saved music tokens.':'Could not play audio: '+e.message,true);
+ }
+}
 async function playSong(j,c){
  const key=j.id+':'+c.index,audio=$('playerAudio');
- if(playing?.key===key){if(audio.paused)await audio.play().catch(e=>notice('Could not play audio: '+e.message,true));else audio.pause();return}
+ if(playing?.key===key)return togglePlayback(audio);
  playing={j,c,key};audio.src=songURL(j,c);$('playerTitle').textContent=songTitle(j,c);$('playerMeta').textContent=isUpload(j)?'Uploaded recording':c.model.toUpperCase();
- await audio.play().catch(e=>notice('Could not play audio: '+e.message,true));syncPlayer();
+ await togglePlayback(audio);syncPlayer();
 }
 function updatePlayerProgress(){
  const audio=$('playerAudio'),seek=$('playerSeek');
@@ -1654,7 +1720,7 @@ function setupLyricsEditor(){
 }
 function setupPlayer(){
  const audio=$('playerAudio');
- $('playerPlay').onclick=()=>{if(!playing)return;if(audio.paused)audio.play().catch(e=>notice(e.message,true));else audio.pause()};
+ $('playerPlay').onclick=()=>{if(playing)togglePlayback(audio)};
  for(const [id,step]of [['playerPrevious',-1],['playerNext',1]])$(id).onclick=()=>{const index=playQueue.findIndex(x=>x.key===playing?.key),next=playQueue[index+step];if(next)playSong(next.j,next.c)};
  $('playerRepeat').onclick=()=>{audio.loop=!audio.loop;$('playerRepeat').setAttribute('aria-pressed',String(audio.loop))};
  $('playerVolume').oninput=()=>{audio.volume=Number($('playerVolume').value);$('playerVolume').style.setProperty('--played',(audio.volume*100)+'%')};
@@ -1683,7 +1749,7 @@ async function init(){try{
  for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
  $('seed').oninput=()=>{$('lockSeed').checked=true};
  $('randomSeed').onclick=()=>{$('seed').value=crypto.getRandomValues(new Uint32Array(1))[0];$('lockSeed').checked=true;updateUI();saveDraft()};
- $('lockSeed').onchange=()=>{updateUI();saveDraft()};$('model').onchange=()=>{updateUI();saveDraft()};$('cot').onchange=()=>{updateUI();saveDraft()};$('voice').onchange=()=>{updateUI();saveDraft()};
+ $('lockSeed').onchange=()=>{updateUI();saveDraft()};$('model').onchange=switchModel;$('cot').onchange=()=>{updateUI();saveDraft()};$('voice').onchange=()=>{updateUI();saveDraft()};
  $('instrumental').closest('label').addEventListener('click',e=>e.stopPropagation());
  $('instrumental').onchange=()=>{if($('instrumental').checked&&!$('lyrics').value.trim()){$('lyrics').value=DEFAULT_STRUCTURE;$('expandedLyrics').value=DEFAULT_STRUCTURE}updateUI();saveDraft()};
  $('hookMelody').onchange=()=>{updateUI();saveDraft()};
@@ -1698,7 +1764,7 @@ async function init(){try{
  $('generate').onclick=()=>start(mode==='cover'?'cover':'generate');
  $('cancel').onclick=async()=>{if(!active)return;try{await api('/api/jobs/'+active+'/cancel',{method:'POST'});poll()}catch(e){notice(e.message,true)}};
  $('dequeue').onclick=async()=>{const target=selected;if(!target||!queuePosition(target))return;try{await api('/api/jobs/'+target+'/cancel',{method:'POST'});config.queue=(config.queue||[]).filter(id=>id!==target);notice('Removed from the queue.');poll()}catch(e){notice(e.message,true)}};
- $('workspaceNew').onclick=()=>{clearTimeout(timer);selected=active||null;mode='create';source=null;restore({title:'',style:'',lyrics:'',seed:831001,steps:2,cfg_scale:1.2});showSource();$('sourceAudio').value='';hideSongDetails();$('status').textContent='Ready';$('elapsed').textContent='';$('progress').style.width='0';showLive({});notice('');saveDraft();refreshLibrary();navigate('create');if(active)poll()};
+ $('workspaceNew').onclick=()=>{clearTimeout(timer);selected=active||null;mode='create';source=null;modelControls.clear();restore({model:$('model').value,title:'',style:'',lyrics:'',seed:831001});showSource();$('sourceAudio').value='';hideSongDetails();$('status').textContent='Ready';$('elapsed').textContent='';$('progress').style.width='0';showLive({});notice('');saveDraft();refreshLibrary();navigate('create');if(active)poll()};
  $('composer').onsubmit=e=>e.preventDefault();for(const panel of [$('composer'),$('controls'),$('title')]){panel.addEventListener('input',()=>{updateUI();saveDraft()});panel.addEventListener('change',saveDraft)}
 }catch(e){notice('Could not start Studio: '+e.message,true)}}
 document.addEventListener('play',e=>{if(e.target.tagName==='AUDIO')document.querySelectorAll('audio').forEach(a=>{if(a!==e.target)a.pause()})},true);

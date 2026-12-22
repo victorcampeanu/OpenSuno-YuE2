@@ -14,7 +14,7 @@ from model_registry import available_models, is_cuda
 
 
 class ModelDownloads:
-    MODEL_PACKAGES = ('bf16', 'cuda-bf16', 'cuda-fp8', 'analysis', 'tokens')
+    MODEL_PACKAGES = ('bf16', 'ftw', 'cuda-bf16', 'cuda-fp8', 'analysis', 'tokens')
     ASSET_KEYS = ('repo', 'revision', 'file', 'path', 'size', 'sha256')
 
     def __init__(self, root):
@@ -46,9 +46,9 @@ class ModelDownloads:
         return self.PACKAGES + ('all', 'missing', 'loras')
 
     def link_shared(self):
-        for name in ('qwen.tiktoken', 'vae.safetensors'):
+        for variant, name in (('bf16', 'qwen.tiktoken'), ('bf16', 'vae.safetensors'), ('ftw', 'qwen.tiktoken')):
             source = self.root / 'model/8bit' / name
-            target = self.root / 'model/bf16' / name
+            target = self.root / 'model' / variant / name
             if source.is_file() and not target.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.is_symlink():
@@ -102,6 +102,7 @@ class ModelDownloads:
                 (model in ('cuda-bf16', 'cuda-fp8') and a['path'].startswith('model/cuda/')) or
                 (model == 'analysis' and not a['path'].startswith(('model/', 'tokens/'))) or
                 (model == 'tokens' and a['path'].startswith('tokens/')) or
+                (model == 'ftw' and (a['path'].startswith('model/ftw/') or a['path'] == 'model/8bit/qwen.tiktoken')) or
                 (model == 'bf16' and
                  (a['path'].startswith('model/bf16/') or a['path'] in shared)))]
 

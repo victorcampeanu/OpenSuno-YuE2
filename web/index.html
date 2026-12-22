@@ -10,7 +10,7 @@
 </aside>
 <main class="app-shell">
 <section class="creation-panel" aria-label="Create music">
-<div class="creation-top"><div class="tabs" role="tablist" aria-label="Workflow"><button role="tab" aria-selected="true" data-mode="create">Create</button><button role="tab" aria-selected="false" data-mode="cover">Cover</button></div><label class="model-picker"><span class="sr-only">Generation Model</span><select id="model"><option value="bf16" selected>YuE2 BF16</option></select></label></div>
+<div class="creation-top"><div class="tabs" role="tablist" aria-label="Workflow"><button role="tab" aria-selected="true" data-mode="create">Create</button><button role="tab" aria-selected="false" data-mode="cover">Cover</button></div><label class="model-picker"><span class="sr-only">Generation Model</span><select id="model"><option value="bf16" selected>YuE2 3B</option></select></label></div>
 <div class="creation-scroll">
 <div id="notice" class="notice" role="status" hidden></div>
 <section id="modelSetup" class="card model-setup" aria-label="Model setup" hidden>
@@ -57,6 +57,7 @@
 </div>
 </form>
 <details class="card editor-block" id="controls"><summary><span class="editor-toggle">Controls</span></summary><div class="block-content">
+<p id="ftwLoraHint" class="muted lora-hint" hidden>Switch to YuE2 3B to use the installed LoRAs.</p>
 <div class="two-cols lora-slot" id="loraRow"><label>Writes<select id="lora" aria-label="Style LoRA" data-search="1" data-search-placeholder="Search style LoRAs" data-popup-min-width="380" data-popup-max-height="460" title="A community adapter from the loras folder, folded into the model for this song only. It changes how the model writes; it does not clone a singer."><option value="" selected>None</option></select></label>
 <div class="sampling-slider-row" id="loraStrengthRow" hidden><label for="loraStrengthSlider">Strength</label><button id="resetLoraStrength" class="sampling-reset" type="button" aria-label="Reset Style LoRA Strength" title="Reset to 100%"><img src="/static/icons/arrow-path.svg" alt=""></button><input id="loraStrengthSlider" type="range" min="0" max="2" step="0.05" value="1"><output id="loraStrengthValue" class="sampling-value" for="loraStrengthSlider">100%</output></div>
 <div class="sampling-slider-row" id="loraPlannerRow" hidden><label for="loraPlannerSlider">Writing strength</label><button id="resetLoraPlanner" class="sampling-reset" type="button" aria-label="Reset Writing Strength" title="Reset to follow Strength"><img src="/static/icons/arrow-path.svg" alt=""></button><input id="loraPlannerSlider" type="range" min="0" max="2" step="0.05" value="1"><output id="loraPlannerValue" class="sampling-value" for="loraPlannerSlider">Same</output></div>

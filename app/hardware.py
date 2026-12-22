@@ -94,7 +94,7 @@ def model_ready(root, downloads, name):
         # Licence texts and manifests ship with the weights but the engine never reads them; they do not gate readiness.
         needed = [a for a in downloads.selected_assets(name) if not is_notice(a['path'])]
         return bool(needed) and all(downloads.present(a) for a in needed) and cuda_environment_ready(root)
-    needed = [a for a in downloads.assets if a['path'].startswith('model/' + name + '/') or a['path'] in {'model/8bit/vae.safetensors', 'model/8bit/qwen.tiktoken'}]
+    needed = downloads.selected_assets(name)
     return mlx_environment_ready() and all(downloads.present(a) for a in needed) and all((root / 'model' / name / f).is_file() for f in ['vae.safetensors', 'qwen.tiktoken', 'config.json', 'vae_config.json', 'yue2_generation_config.json'])
 
 
