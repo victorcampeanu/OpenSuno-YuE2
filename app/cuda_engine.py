@@ -56,6 +56,18 @@ if sys.platform == 'win32' and not torch.backends.cuda.is_flash_attention_availa
                 return super().prefill()
     cuda_graph.GraphAR = WindowsGraphAR
 
+# ROCm Torch advertises the variable-length FlashAttention operator but rejects
+# its seqused_k argument, and has no cuDNN attention. Use upstream's public SDPA path.
+if getattr(getattr(torch, 'version', None), 'hip', None):
+    from yue2 import cuda_graph
+
+    class RocmGraphAR(cuda_graph.GraphAR):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get('attention_backend', 'auto') == 'auto':
+                kwargs['attention_backend'] = 'sdpa'
+            super().__init__(*args, **kwargs)
+    cuda_graph.GraphAR = RocmGraphAR
+
 
 def write_wav(path, audio):
     sf.write(str(path), audio, 48000, subtype='PCM_16')
@@ -226,7 +238,7 @@ class Pipeline(YuE2Pipeline):
         self.drop_ar_file = drop_ar_file or ''
         self.planner = planner
         if not torch.cuda.is_available():
-            raise RuntimeError('The official model requires an NVIDIA CUDA GPU.')
+            raise RuntimeError('The official model requires an NVIDIA CUDA or AMD ROCm GPU.')
         total = torch.cuda.get_device_properties(0).total_memory / 2**30
         super().__init__(root/'model/cuda/backbone', root/'model/cuda/vae', device='cuda',
                          memory_budget_gib=total, vae_core_frames=512, offload_ar=True,

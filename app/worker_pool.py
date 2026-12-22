@@ -18,7 +18,7 @@ class WorkerPool:
     def submit(self, jobdir, analyze):
         request = json.loads((jobdir / 'request.json').read_text())
         key = request['model'] if not analyze and is_cuda(request.get('model')) else analyze
-        if sys.platform == 'win32':
+        if sys.platform != 'darwin':
             for old_key, old in list(self.workers.items()):
                 if old_key != key:
                     self.discard(old)

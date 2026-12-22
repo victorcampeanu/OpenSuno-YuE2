@@ -192,7 +192,7 @@ else:
     variant=r.get('model','bf16')
     pipe=MODEL_CACHE.get(variant)
     if pipe is None:
-        loading('Opening YuE2 '+variant+' on '+('Apple GPU' if sys.platform=='darwin' else 'NVIDIA GPU'))
+        loading('Opening YuE2 '+variant+' on '+('Apple GPU' if sys.platform=='darwin' else 'GPU'))
         pipe=Yue2Pipeline(ROOT/'model'/variant,log=log,on_load=loading)
         MODEL_CACHE[variant]=pipe
     else:

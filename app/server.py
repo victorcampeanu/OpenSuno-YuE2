@@ -1012,7 +1012,7 @@ def create(r:Job):
             r.abc=edited['abc'];r.cot=edited['cot'];artwork_from=artwork_from or (edited.get('origin') or {}).get('job')
         if r.kind not in ANALYSIS_KINDS and not model_ready(r.model): raise HTTPException(503,'The selected model is missing. Open Models to download it.')
         if r.kind=='transcribe' and not config()['transcriber_ready']:
-            installer=(r'scripts\Install OpenSuno.ps1' if os.name=='nt' else 'scripts/Install OpenSuno.command')
+            installer=(r'scripts\Install OpenSuno.ps1' if os.name=='nt' else 'scripts/Install OpenSuno.command' if sys.platform=='darwin' else 'scripts/Install OpenSuno.sh')
             raise HTTPException(503,'Cover analysis is not installed. Download Cover analysis in Models and run '+installer+' to set up its environment.')
         if r.kind=='tokenize' and not tokens_ready():
             raise HTTPException(503,'Audio input is not installed. Download Cover analysis and Audio input in Models first.')

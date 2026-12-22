@@ -17,6 +17,9 @@ from fastapi.testclient import TestClient
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'app'))
 from studio_fixture import studio_root, load_studio
+from model_registry import default_model
+
+MODEL=default_model()  # one this platform offers: MLX on a Mac, CUDA elsewhere
 
 FAKE_WORKER='''import json,sys,time
 from pathlib import Path
@@ -70,6 +73,7 @@ class NodeFixture:
         # Everything is "installed" on the fake node: weights, the CUDA runtime and the analysis environment.
         for target,value in (('hardware.model_ready',True),('model_downloads.ModelDownloads.package_ready',True)):
             ready=patch(target,return_value=value);ready.start();case.addCleanup(ready.stop)
+        gpu=patch('hardware.detect_gpu',return_value={'kind':'cuda','name':'Fake GPU','memory_gb':24.0});gpu.start();case.addCleanup(gpu.stop)
         env=patch('hardware.environment_python',return_value=Path(sys.executable));env.start();case.addCleanup(env.stop)
         previous=os.environ.get('OPENSUNO_NODE_TOKEN')
         os.environ['OPENSUNO_NODE_TOKEN']=token
@@ -98,7 +102,7 @@ class RenderNodeApiTest(unittest.TestCase):
         self.assertIn('gpu',health);self.assertTrue(all(m['ready'] for m in health['models']))
 
     def test_job_runs_and_its_files_can_be_collected(self):
-        request={'kind':'plan','model':'bf16','style':'Indie','seed':7}
+        request={'kind':'plan','model':MODEL,'style':'Indie','seed':7}
         created=self.client.post('/v1/jobs',data={'request':json.dumps(request)},headers=self.headers).json()
         self.assertEqual(created['status'],'starting')
         view=wait_for(lambda:(v:=self.client.get('/v1/jobs/'+created['id'],headers=self.headers).json()) if self.client.get('/v1/jobs/'+created['id'],headers=self.headers).json()['status']=='complete' else None)
@@ -141,7 +145,7 @@ class RenderNodeApiTest(unittest.TestCase):
         self.assertEqual(list(self.node.module.JOBS.iterdir()),[])
 
     def test_cancel_stops_a_running_job(self):
-        created=self.client.post('/v1/jobs',data={'request':json.dumps({'kind':'plan','model':'bf16','_sleep':30})},headers=self.headers).json()
+        created=self.client.post('/v1/jobs',data={'request':json.dumps({'kind':'plan','model':MODEL,'_sleep':30})},headers=self.headers).json()
         wait_for(lambda:self.client.get('/v1/jobs/'+created['id'],headers=self.headers).json()['status']=='running')
         self.assertEqual(self.client.post('/v1/jobs/'+created['id']+'/cancel',headers=self.headers).json(),{'ok':True})
         view=wait_for(lambda:(v:=self.client.get('/v1/jobs/'+created['id'],headers=self.headers).json()) if self.client.get('/v1/jobs/'+created['id'],headers=self.headers).json()['status']=='cancelled' else None)
@@ -169,10 +173,10 @@ class StudioThroughNodeTest(unittest.TestCase):
         self.assertTrue(config['render_node']['connected']);self.assertEqual(config['render_node']['url'],'http://node')
         self.assertTrue(all(m['ready'] for m in config['models']))
         self.assertEqual(config['preloads'],{})
-        self.assertEqual(self.client.post('/api/models/preload?model=bf16',headers=self.headers).json()['status'],'ready')
+        self.assertEqual(self.client.post('/api/models/preload?model='+MODEL,headers=self.headers).json()['status'],'ready')
 
     def test_song_renders_on_the_node_and_lands_in_the_library(self):
-        created=self.client.post('/api/jobs',json={'kind':'plan','style':'Indie pop','instrumental':True,'model':'bf16'},headers=self.headers)
+        created=self.client.post('/api/jobs',json={'kind':'plan','style':'Indie pop','instrumental':True,'model':MODEL},headers=self.headers)
         self.assertEqual(created.status_code,200,created.text)
         j=created.json()['id']
         done=wait_for(lambda:(v:=self.job(j)) if self.job(j)['status']=='complete' else None)
@@ -211,13 +215,13 @@ class StudioThroughNodeTest(unittest.TestCase):
             self.assertTrue(self.client.get('/api/config').json()['openai_configured'])
 
     def test_failure_on_the_node_is_reported(self):
-        j=self.client.post('/api/jobs',json={'kind':'plan','style':'x','instrumental':True,'model':'bf16','title':'FAIL please'},headers=self.headers).json()['id']
+        j=self.client.post('/api/jobs',json={'kind':'plan','style':'x','instrumental':True,'model':MODEL,'title':'FAIL please'},headers=self.headers).json()['id']
         done=wait_for(lambda:(v:=self.job(j)) if self.job(j)['status'] in {'complete','failed'} else None)
         self.assertEqual(done['status'],'failed');self.assertIn('fake failure',done['error']);self.assertIn('[error]',done['log'])
         self.assertIsNone(self.server.active)
 
     def test_cancel_reaches_the_node(self):
-        j=self.client.post('/api/jobs',json={'kind':'plan','style':'x','instrumental':True,'model':'bf16','title':'SLOW song'},headers=self.headers).json()['id']
+        j=self.client.post('/api/jobs',json={'kind':'plan','style':'x','instrumental':True,'model':MODEL,'title':'SLOW song'},headers=self.headers).json()['id']
         wait_for(lambda:self.job(j)['status']=='running')
         self.assertEqual(self.client.post('/api/jobs/'+j+'/cancel',headers=self.headers).json(),{'ok':True})
         self.assertEqual(self.job(j)['status'],'cancelling')
@@ -247,7 +251,7 @@ class StudioThroughNodeTest(unittest.TestCase):
         self.assertTrue((self.node.root/'uploads'/audio).is_file())  # the recording travelled with the job
 
     def test_restart_reattaches_to_a_job_still_on_the_node(self):
-        j=self.client.post('/api/jobs',json={'kind':'plan','style':'x','instrumental':True,'model':'bf16'},headers=self.headers).json()['id']
+        j=self.client.post('/api/jobs',json={'kind':'plan','style':'x','instrumental':True,'model':MODEL},headers=self.headers).json()['id']
         p=self.server.LIB/j
         wait_for(lambda:(p/'remote.json').is_file())
         remote_id=json.loads((p/'remote.json').read_text())['id']

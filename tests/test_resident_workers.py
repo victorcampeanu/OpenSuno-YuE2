@@ -117,6 +117,12 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(default_model(),'bf16')
             self.assertEqual(set(available_models()),{'bf16','ftw'})
 
+    def test_linux_offers_only_the_cuda_runtime(self):
+        from model_registry import default_model,available_models
+        with patch('model_registry.sys.platform','linux'):
+            self.assertEqual(default_model(),'cuda-bf16')
+            self.assertEqual(set(available_models()),{'cuda-bf16','cuda-fp8'})
+
 class PageLeaseTest(unittest.TestCase):
     def test_last_tab_and_refresh_grace(self):
         emptied=threading.Event();leases=PageLeases(threading.RLock(),emptied.set,grace=.08)
